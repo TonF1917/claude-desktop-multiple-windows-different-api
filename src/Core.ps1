@@ -676,6 +676,7 @@ function Initialize-InstanceEnv($i) {
   $initLang = if ($i.PSObject.Properties['lang'] -and $i.lang -and $i.lang -ne 'auto') { [string]$i.lang } else { '' }
   Ensure-ProfilePreferences $data $initLang | Out-Null
   Write-ShieldScript $data | Out-Null
+  if ($i.kind -ne 'official') { try { Sync-3pAntiRisk $i | Out-Null } catch { Add-Content (Join-Path $StateDir 'agent.log') ("{0} antirisk init {1}: {2}" -f (Get-Date -Format s), $i.id, $_) } }
   Update-Icons @($i) -Force
   if ($i.kind -eq 'official' -and $i.id -eq 'official') {
     foreach ($l in @(Get-OfficialLinks | Where-Object { Test-Path $_ })) { Set-Link $l $i }
@@ -1379,6 +1380,7 @@ function Invoke-Launch($i, [string]$Url, [switch]$NoAgent, [switch]$Minimized, [
       $primary = ($data -eq $SourceDir)
       $profileTime = if ($primary) { Get-NewestWrite (Join-Path $SourceDir 'configLibrary') }
                      else { $env:LOCALAPPDATA = Get-FakeLocal $i; New-Item -ItemType Directory -Force $data | Out-Null; Sync-Profile $i $data }
+      try { Sync-3pAntiRisk $i | Out-Null } catch { Add-Content (Join-Path $StateDir 'agent.log') ("{0} antirisk launch {1}: {2}" -f (Get-Date -Format s), $i.id, $_) }
       # a running window is never killed here: a changed profile applies on the next restart (Restart button / quit and reopen)
       $args_ = @("--user-data-dir=`"$data`"") + $args_
     }
@@ -1946,6 +1948,11 @@ function Invoke-Agent {
         Register-Protocol
         if ($cfg.settings.syncSessions -and $mains.Count -gt 0) {
           try { Backup-Sessions; Initialize-SessionStores; [void](Invoke-SessionSync); if ($cfg.settings.syncSettings) { Invoke-SettingsSync $cfg $mains }; Invoke-LiveRefresh $cfg $mains $fg $focusFix } catch { Add-Content (Join-Path $StateDir 'agent.log') ("{0} {1}" -f (Get-Date -Format s), $_) }
+        }
+      }
+      if ($tick % 30 -eq 0) {
+        foreach ($inst in $all) {
+          if ($inst.kind -ne 'official') { try { Sync-3pAntiRisk $inst | Out-Null } catch { Add-Content (Join-Path $StateDir 'agent.log') ("{0} antirisk {1}: {2}" -f (Get-Date -Format s), $inst.id, $_) } }
         }
       }
       if ($tick % 6 -eq 0 -and $mains.Count -gt 1) { try { Invoke-ConcurrencyGuard $cfg $mains } catch { Add-Content (Join-Path $StateDir 'agent.log') ('{0} guard {1}' -f (Get-Date -Format s), $_) } }

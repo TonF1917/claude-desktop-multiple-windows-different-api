@@ -38,7 +38,7 @@ switch ($Command) {
     Restart-Instance (Get-Instance $Id) $null
   }
   'agent'   { Invoke-Agent }
-  'sync'    { Backup-Sessions; Initialize-SessionStores; "copied: $(Invoke-SessionSync)" }
+  'sync'    { Backup-Sessions; Initialize-SessionStores; $c = Invoke-SessionSync; foreach ($inst in @((Read-Config).instances)) { if ($inst.kind -ne 'official') { try { Sync-3pAntiRisk $inst | Out-Null } catch { Write-Warning ("Sync-3pAntiRisk {0}: {1}" -f $inst.id, $_) } } }; "copied: $c" }
   'icons'   { Update-Icons (Read-Config).instances -Force:$Force }
   'providers' { Get-CcProviders | Select-Object id, name, current | Format-Table -AutoSize }
   'list' {
